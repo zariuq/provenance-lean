@@ -61,6 +61,34 @@ def AnnotatedRelation.toComposite (ar: AnnotatedRelation T K n):
   Relation (T⊕K) (n+1) :=
   ar.map λ p ↦ p.toComposite
 
+/-- fromComposite is a left inverse of toComposite -/
+theorem Tuple.fromComposite_toComposite [Zero K] (ta : AnnotatedTuple T K n) :
+    Tuple.fromComposite (AnnotatedTuple.toComposite ta) = ta := by
+  apply Prod.ext
+  · funext k
+    simp only [Tuple.fromComposite, AnnotatedTuple.toComposite, Fin.append, Fin.addCases]
+    have hlt : (Fin.castLE (Nat.le_succ n) k).val < n := k.isLt
+    simp only [dif_pos hlt]
+    congr 1
+  · simp [Tuple.fromComposite, AnnotatedTuple.toComposite, Fin.append, Fin.addCases, Fin.last]
+
+/-- toComposite preserves key: projecting first n coords recovers the original tuple key -/
+theorem AnnotatedTuple.toComposite_key [Zero K] (ta : AnnotatedTuple T K n) (k : Fin n) :
+    ta.toComposite (k.castLE (Nat.le_succ n)) = Sum.inl (ta.fst k) := by
+  simp only [AnnotatedTuple.toComposite, Fin.append, Fin.addCases]
+  have hlt : (Fin.castLE (Nat.le_succ n) k).val < n := k.isLt
+  simp only [dif_pos hlt]
+  congr 1
+
+/-- toComposite_filter: filtering commutes with toComposite -/
+theorem AnnotatedRelation.toComposite_filter [Zero K] (r : AnnotatedRelation T K n)
+    (P : AnnotatedTuple T K n → Prop) [DecidablePred P]
+    [inst : DecidablePred (fun t : Tuple (T⊕K) (n+1) => P (Tuple.fromComposite t))] :
+    AnnotatedRelation.toComposite (r.filter P) = r.toComposite.filter (fun t => P (Tuple.fromComposite t)) := by
+  simp only [AnnotatedRelation.toComposite, Multiset.filter_map]
+  congr 1
+  simp [Function.comp, Tuple.fromComposite_toComposite]
+
 @[simp]
 theorem AnnotatedRelation.toComposite_add {T: Type} {K: Type} (ar₁ ar₂: AnnotatedRelation T K n):
    (ar₁ + ar₂).toComposite = ar₁.toComposite + ar₂.toComposite := by

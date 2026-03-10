@@ -160,31 +160,27 @@ instance : LinearOrder (Tuple T n) where
         tauto
       . right;left
         simp only[(· < ·)]
-        cases h' : Fin.find (λ j ↦ ¬ a j = b j) with
-        | none   =>
-          apply Fin.find_eq_none_iff.mp at h'
-          simp at h'
-          simp[funext h'] at heq
-        | some k =>
-          use k
-          have h'' := h'
-          apply Fin.find_min at h'
-          constructor
-          . intro j hj; specialize h' hj
-            simp at h'; simp[h']
-          . simp at h
-            specialize h k
-            have : ∀ j < k, a j = b j := by
-              intro j hj; specialize h' hj
-              simp at h'
-              simp[h']
-            specialize h this
-            apply lt_iff_le_and_ne.mpr
-            constructor
-            . assumption
-            . apply Fin.find_eq_some_iff.mp at h''
-              rw[ne_comm]
-              simp[h''.left]
+        have hex : ∃ k, ¬ a k = b k := by
+          by_contra hnone
+          apply heq
+          funext i
+          by_contra hneq
+          exact hnone ⟨i, hneq⟩
+        let k : Fin n := Fin.find (fun j ↦ ¬ a j = b j) hex
+        use k
+        constructor
+        · intro j hj
+          have : ¬ ¬ a j = b j := Fin.find_min hex hj
+          simpa [eq_comm] using Classical.not_not.mp this
+        · have hkEqPrefix : ∀ j < k, a j = b j := by
+            intro j hj
+            have : ¬ ¬ a j = b j := Fin.find_min hex hj
+            exact Classical.not_not.mp this
+          have hkNotLt : ¬ a k < b k := by
+            intro hklt
+            exact h ⟨k, hkEqPrefix, hklt⟩
+          have hkNe : a k ≠ b k := Fin.find_spec hex
+          exact lt_of_le_of_ne (le_of_not_gt hkNotLt) (by simpa [ne_comm] using hkNe)
 
   lt_iff_le_not_ge := by
     intro a b
@@ -278,27 +274,28 @@ def Database.find (n: ℕ) (s: String) (d: Database T) : Option (Relation T n) :
   | (s',rn)::tl => if h: n = rn.fst ∧ s=s' then some (Eq.mp (by rw[h.left]) rn.snd) else f tl
   f d
 
-def sortedInsert [LinearOrder α] (x : α) (l : {l : List α // List.Sorted (· ≤ ·) l}) :
-    {l : List α // List.Sorted (· ≤ ·) l} :=
-  ⟨l.val.orderedInsert (· ≤ ·) x, List.Sorted.orderedInsert x l.val l.property⟩
+def sortedInsert [LinearOrder α] (x : α) (l : {l : List α // List.Pairwise (· ≤ ·) l}) :
+    {l : List α // List.Pairwise (· ≤ ·) l} :=
+  ⟨l.val.orderedInsert (· ≤ ·) x, List.Pairwise.orderedInsert x l.val l.property⟩
 
 instance [LinearOrder α] :
   @LeftCommutative α _ sortedInsert where
   left_comm := by
     intros a b l
-    simp only [sortedInsert]
-    simp
-    apply @List.eq_of_perm_of_sorted α (· ≤ ·)
-    . rw[List.perm_iff_count]
-      intro c
-      repeat rw[List.orderedInsert_count]
-      by_cases hab : a=b <;>
-        by_cases hca : c=a <;>
-        by_cases hcb : c=b <;> simp[hab,hca,hcb,eq_comm]
-      have : a≠c := by exact fun z ↦ hca (id (Eq.symm z))
-      simp[this]
-    . exact List.Sorted.orderedInsert _ _ (List.Sorted.orderedInsert _ _ l.property)
-    . exact List.Sorted.orderedInsert _ _ (List.Sorted.orderedInsert _ _ l.property)
+    refine Subtype.ext ?_
+    apply @List.Perm.eq_of_pairwise' α (· ≤ ·)
+    · exact List.Pairwise.orderedInsert _ _ (List.Pairwise.orderedInsert _ _ l.property)
+    · exact List.Pairwise.orderedInsert _ _ (List.Pairwise.orderedInsert _ _ l.property)
+    · show
+        List.Perm
+          (List.orderedInsert (· ≤ ·) a (List.orderedInsert (· ≤ ·) b l.val))
+          (List.orderedInsert (· ≤ ·) b (List.orderedInsert (· ≤ ·) a l.val))
+      exact
+        (List.perm_orderedInsert (r := (· ≤ ·)) a _).trans <|
+          ((List.perm_orderedInsert (r := (· ≤ ·)) b l.val).cons _).trans <|
+            (List.Perm.swap _ _ _).trans <|
+              (((List.perm_orderedInsert (r := (· ≤ ·)) a l.val).cons _).symm.trans <|
+                (List.perm_orderedInsert (r := (· ≤ ·)) b _).symm)
 
 instance [ToString T] : ToString (Relation T n) where
   toString r :=

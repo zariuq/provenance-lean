@@ -66,6 +66,12 @@ theorem monus_self [K : SemiringWithMonus α] :
     . simp
   }
 
+/-- In a `SemiringWithMonus`, `a - 0 = a`. -/
+theorem monus_zero [K : SemiringWithMonus α] (a : α) : a - 0 = a :=
+  le_antisymm
+    ((SemiringWithMonus.monus_spec a 0 a).mpr (by simp))
+    (by have h := (monus_smallest a 0).1; simp at h; exact h)
+
 /-- In a `SemiringWithMonus`, `0 - a = 0`. -/
 theorem zero_monus [K : SemiringWithMonus α] :
   ∀ a : α, 0 - a = 0 := by {

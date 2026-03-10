@@ -164,71 +164,71 @@ def BoolTerm.evalDecidable (φ: BoolTerm T n) : DecidablePred φ.eval :=
     . exact inferInstanceAs (Decidable (y.eval t ≤ x.eval t))
     . exact inferInstanceAs (Decidable (y.eval t < x.eval t))
 
-inductive Filter (T) (n: ℕ) where
-| BT   : BoolTerm T n   → Filter T n
-| Not  : Filter T n → Filter T n
-| And  : Filter T n → Filter T n → Filter T n
-| Or   : Filter T n → Filter T n → Filter T n
-| True : Filter T n
+inductive DBFilter (T) (n: ℕ) where
+| BT   : BoolTerm T n   → DBFilter T n
+| Not  : DBFilter T n → DBFilter T n
+| And  : DBFilter T n → DBFilter T n → DBFilter T n
+| Or   : DBFilter T n → DBFilter T n → DBFilter T n
+| True : DBFilter T n
 
-def Filter.repr [Repr T] : Filter T n → ℕ → Std.Format
+def DBFilter.repr [Repr T] : DBFilter T n → ℕ → Std.Format
 | BT t, p => t.repr p
 | Not f, p => "¬" ++ (Repr.addAppParen (f.repr p) p)
 | And t₁ t₂, p => Repr.addAppParen (t₁.repr p ++ "∧" ++ t₂.repr p) p
 | Or t₁ t₂, p => Repr.addAppParen (t₁.repr p ++ "∨" ++ t₂.repr p) p
 | True, _ => "True"
 
-instance [Repr α] : Repr (Filter α n) := ⟨Filter.repr⟩
+instance [Repr α] : Repr (DBFilter α n) := ⟨DBFilter.repr⟩
 
-def Filter.castToAnnotatedTuple (f: Filter T n): Filter (T⊕K) (n+1) := match f with
+def DBFilter.castToAnnotatedTuple (f: DBFilter T n): DBFilter (T⊕K) (n+1) := match f with
 | BT  t     => BT t.castToAnnotatedTuple
 | Not φ     => Not φ.castToAnnotatedTuple
 | And φ₁ φ₂ => And φ₁.castToAnnotatedTuple φ₂.castToAnnotatedTuple
 | Or  φ₁ φ₂ => Or φ₁.castToAnnotatedTuple φ₂.castToAnnotatedTuple
 | True      => True
 
-def Filter.eval (φ: Filter T n) (tuple: Tuple T n) := match φ with
+def DBFilter.eval (φ: DBFilter T n) (tuple: Tuple T n) := match φ with
 | BT  φ     => φ.eval tuple
 | Not φ     => ¬ (φ.eval tuple)
 | And φ₁ φ₂ => (φ₁.eval tuple) ∧ (φ₂.eval tuple)
 | Or  φ₁ φ₂ => (φ₁.eval tuple) ∨ (φ₂.eval tuple)
 | True      => true
 
-theorem Filter.castToAnnotatedTuple_eval [HasAltLinearOrder K] [SemiringWithMonus K] (φ: Filter T n) (tuple: Tuple T n) :
+theorem DBFilter.castToAnnotatedTuple_eval [HasAltLinearOrder K] [SemiringWithMonus K] (φ: DBFilter T n) (tuple: Tuple T n) :
 ∀ α: K,
   φ.castToAnnotatedTuple.eval (Fin.append (λ k ↦ Sum.inl (tuple k)) ![Sum.inr α]) = φ.eval tuple := by
     intro α
     induction φ with
     | BT t =>
-      simp[Filter.eval,Filter.castToAnnotatedTuple]
+      simp[DBFilter.eval,DBFilter.castToAnnotatedTuple]
       rw[BoolTerm.castToAnnotatedTuple_eval]
     | Not φ ih =>
-      simp[Filter.eval,Filter.castToAnnotatedTuple]
+      simp[DBFilter.eval,DBFilter.castToAnnotatedTuple]
       rw[ih]
     | And φ₁ φ₂ ih₁ ih₂ =>
-      simp[Filter.eval,Filter.castToAnnotatedTuple]
+      simp[DBFilter.eval,DBFilter.castToAnnotatedTuple]
       rw[ih₁,ih₂]
     | Or φ₁ φ₂ ih₁ ih₂ =>
-      simp[Filter.eval,Filter.castToAnnotatedTuple]
+      simp[DBFilter.eval,DBFilter.castToAnnotatedTuple]
       rw[ih₁,ih₂]
     | True => trivial
 
-def Filter.evalDecidable (φ : Filter T n) : DecidablePred φ.eval :=
+def DBFilter.evalDecidable (φ : DBFilter T n) : DecidablePred φ.eval :=
   λ t => match φ with
-    | Filter.BT φ      => φ.evalDecidable t
-    | Filter.Not φ     => match φ.evalDecidable t with
-      | isTrue h  => isFalse (by simp [Filter.eval, h])
-      | isFalse h => isTrue  (by simp [Filter.eval, h])
-    | Filter.And φ₁ φ₂  => match φ₁.evalDecidable t, φ₂.evalDecidable t with
-      | isTrue h₁, isTrue h₂   => isTrue  (by simp [Filter.eval, h₁, h₂])
-      | isFalse h, _ | _, isFalse h => isFalse (by simp [Filter.eval, h])
-    | Filter.Or φ₁ φ₂   => match φ₁.evalDecidable t, φ₂.evalDecidable t with
-      | isTrue h, _ | _, isTrue h => isTrue (by simp [Filter.eval, h])
-      | isFalse h₁, isFalse h₂    => isFalse (by simp [Filter.eval, h₁, h₂])
-    | Filter.True       => isTrue (rfl)
+    | DBFilter.BT φ      => φ.evalDecidable t
+    | DBFilter.Not φ     => match φ.evalDecidable t with
+      | isTrue h  => isFalse (by simp [DBFilter.eval, h])
+      | isFalse h => isTrue  (by simp [DBFilter.eval, h])
+    | DBFilter.And φ₁ φ₂  => match φ₁.evalDecidable t, φ₂.evalDecidable t with
+      | isTrue h₁, isTrue h₂   => isTrue  (by simp [DBFilter.eval, h₁, h₂])
+      | isFalse h, _ | _, isFalse h => isFalse (by simp [DBFilter.eval, h])
+    | DBFilter.Or φ₁ φ₂   => match φ₁.evalDecidable t, φ₂.evalDecidable t with
+      | isTrue h, _ | _, isTrue h => isTrue (by simp [DBFilter.eval, h])
+      | isFalse h₁, isFalse h₂    => isFalse (by simp [DBFilter.eval, h₁, h₂])
+    | DBFilter.True       => isTrue (rfl)
 
-instance : Coe (BoolTerm T n) (Filter T n) where
-  coe bt := Filter.BT bt
+instance : Coe (BoolTerm T n) (DBFilter T n) where
+  coe bt := DBFilter.BT bt
 
 inductive AggFunc
 | sum
@@ -246,7 +246,7 @@ def AggFunc.eval (a: AggFunc) (m: Multiset T) := match a with
 inductive Query (T: Type) : ℕ → Type
 | Rel   : (n: ℕ) → String → Query T n
 | Proj  : Tuple (Term T n) m → Query T n → Query T m
-| Sel   : Filter T n → Query T n → Query T n
+| Sel   : DBFilter T n → Query T n → Query T n
 | Prod {hn: n₁+n₂=n} : Query T n₁ → Query T n₂ → Query T n
 | Sum   : Query T n → Query T n → Query T n
 | Dedup : Query T n → Query T n

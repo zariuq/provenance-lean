@@ -11,7 +11,7 @@ def LEByKey (a b: Prod α β) : Prop :=
 instance : DecidableRel (λ (a b: α×β) ↦ LEByKey a b) :=
   λ a b ↦ if h : a.fst <= b.fst then isTrue (h) else isFalse (h)
 
-instance : IsTotal (α × β) LEByKey where
+instance : Std.Total (α := α × β) LEByKey where
   total := by
     intro a b
     unfold LEByKey
@@ -35,25 +35,28 @@ def List.addKV [DecidableEq β] [Add β] (l: List (α×β)) (a: α) (b: β) :=
   | some (a,b') => (l.eraseP (Prod.fst · = a)).orderedInsert LEByKey (a,b+b')
 
 theorem KeyValueList.sorted (l: List (α×β)) (h: KeyValueList l) :
-  List.Sorted LEByKey l := by
+  List.Pairwise LEByKey l := by
     induction l with
     | nil           => simp
     | cons hd tl ih =>
-      apply List.sorted_cons.mpr
       simp[KeyValueList] at h
+      rw [List.pairwise_cons]
       constructor
-      . cases tl with
-        | nil          => simp
+      · cases tl with
+        | nil =>
+          simp
         | cons hd' tl' =>
           simp at h
           intro b hb
-          rcases hb
-          . exact le_of_lt h.right
-          . rename_i hb
-            have sorted_tail := ih h.left
-            rw[List.sorted_cons] at sorted_tail
-            exact le_of_lt (lt_of_lt_of_le h.right (sorted_tail.left b hb))
-      . exact ih h.left
+          have sorted_tail := ih h.left
+          rw [List.pairwise_cons] at sorted_tail
+          by_cases hEq : b = hd'
+          · cases hEq
+            exact le_of_lt h.right
+          · have hbTail : b ∈ tl' := by
+              simpa [List.mem_cons, hEq] using hb
+            exact le_of_lt (lt_of_lt_of_le h.right (sorted_tail.left b hbTail))
+      · exact ih h.left
 
 theorem KeyValueList.nodup (l: List (α×β)) (hl: KeyValueList l) :
   l.Nodup := by
@@ -148,88 +151,83 @@ theorem KeyValueList.functional (l : List (α×β)) (hl: KeyValueList l):
 
 theorem KeyValueList.eq_iff_forall_mem [DecidableEq β]
   (l₁ l₂ : List (α×β)) (h₁: KeyValueList l₁) (h₂: KeyValueList l₂):
-  l₁=l₂ ↔ ∀ x, x∈l₁ ↔ x∈l₂ := by
-    apply Iff.intro
-    . intro heq
-      subst heq
-      tauto
-    . intro hmem
-      induction l₁ generalizing l₂ with
+  l₁ = l₂ ↔ ∀ x, x ∈ l₁ ↔ x ∈ l₂ := by
+  constructor
+  · intro heq
+    subst heq
+    tauto
+  · intro hmem
+    induction l₁ generalizing l₂ with
+    | nil =>
+      cases l₂ with
+      | nil => rfl
+      | cons hd₂ tl₂ =>
+        have : hd₂ ∈ ([] : List (α × β)) := (hmem hd₂).mpr (by simp)
+        simp at this
+    | cons hd₁ tl₁ ih =>
+      cases l₂ with
       | nil =>
-        cases l₂ with
-        | nil => tauto
-        | cons hd₂ tl₂ =>
-          simp at hmem
-          have := (hmem hd₂.1 hd₂.2).left
-          simp at this
-      | cons hd₁ tl₁ ih =>
-        cases l₂ with
-        | nil =>
-          simp at hmem
-          have := (hmem hd₁.1 hd₁.2).left
-          simp at this
-        | cons hd₂ tl₂ =>
-          rw[List.cons_eq_cons]
-          have hd₁eqhd₂ : hd₁=hd₂ := by
-            by_cases hlt : hd₁.1 < hd₂.1
-            . have h1b2 := (hmem hd₁).mp
-              simp at h1b2
-              rcases h1b2 with h'₁|h'₂
-              . exact h'₁
-              . have hs := KeyValueList.sorted (hd₂::tl₂) h₂
-                rw[List.sorted_cons] at hs
-                have hc := hs.left hd₁ h'₂
-                simp at hc
-                have := lt_of_lt_of_le hlt hc
-                simp at this
-            . apply le_of_not_gt at hlt
-              apply lt_or_eq_of_le at hlt
-              rcases hlt with hlt'|heq'
-              . have h2b1 := (hmem hd₂).mpr
-                simp at h2b1
-                rcases h2b1 with h'₁|h'₂
-                . exact Eq.symm h'₁
-                . have hs := KeyValueList.sorted (hd₁::tl₁) h₁
-                  rw[List.sorted_cons] at hs
-                  have hc := hs.left hd₂ h'₂
-                  simp[LEByKey] at hc
-                  have := lt_of_lt_of_le hlt' hc
-                  simp at this
-              . have hnodup := nodupkey (hd₂::tl₂) h₂
-                rw[List.pairwise_cons] at hnodup
-                have hmem12 := (hmem hd₁).mp
-                simp at hmem12
-                rcases hmem12 with heq|hc
-                . exact heq
-                . have := hnodup.left hd₁ hc
-                  simp[heq'] at this
-          simp[hd₁eqhd₂]
-          have hcondtl₂ : ∀ (x : α × β), x ∈ tl₁ ↔ x ∈ tl₂ := by
-            intro x
-            apply Iff.intro
-            . intro hx
-              have hmem12 := (hmem x).mp
-              simp[hx] at hmem12
-              rcases hmem12 with hhd|htl
-              . rw[← hd₁eqhd₂] at hhd
-                have hnodup := nodupkey (hd₁::tl₁) h₁
-                rw[List.pairwise_cons] at hnodup
-                rw[hhd] at hx
-                have := hnodup.left hd₁ hx
-                simp at this
-              . exact htl
-            . intro hx
-              have hmem21 := (hmem x).mpr
-              simp[hx] at hmem21
-              rcases hmem21 with hhd|htl
-              . rw[hd₁eqhd₂] at hhd
-                have hnodup := nodupkey (hd₂::tl₂) h₂
-                rw[List.pairwise_cons] at hnodup
-                rw[hhd] at hx
-                have := hnodup.left hd₂ hx
-                simp at this
-              . exact htl
-          exact ih tl₂ h₁.left h₂.left hcondtl₂
+        have : hd₁ ∈ ([] : List (α × β)) := (hmem hd₁).mp (by simp)
+        simp at this
+      | cons hd₂ tl₂ =>
+        have hd₁eqhd₂ : hd₁ = hd₂ := by
+          by_cases hlt : hd₁.1 < hd₂.1
+          · have h1b2 := (hmem hd₁).mp (by simp)
+            simp at h1b2
+            rcases h1b2 with h'₁ | h'₂
+            · exact h'₁
+            · have hs := KeyValueList.sorted (hd₂ :: tl₂) h₂
+              rw [List.pairwise_cons] at hs
+              have hc := hs.left hd₁ h'₂
+              simp [LEByKey] at hc
+              have : False := by exact lt_irrefl _ (lt_of_lt_of_le hlt hc)
+              contradiction
+          · have hle : hd₂.1 ≤ hd₁.1 := le_of_not_gt hlt
+            rcases lt_or_eq_of_le hle with hlt' | heq'
+            · have h2b1 := (hmem hd₂).mpr (by simp)
+              simp at h2b1
+              rcases h2b1 with h'₁ | h'₂
+              · exact h'₁.symm
+              · have hs := KeyValueList.sorted (hd₁ :: tl₁) h₁
+                rw [List.pairwise_cons] at hs
+                have hc := hs.left hd₂ h'₂
+                simp [LEByKey] at hc
+                have : False := by exact lt_irrefl _ (lt_of_lt_of_le hlt' hc)
+                contradiction
+            · have hnodup := nodupkey (hd₂ :: tl₂) h₂
+              rw [List.pairwise_cons] at hnodup
+              have hmem12 := (hmem hd₁).mp (by simp)
+              simp at hmem12
+              rcases hmem12 with heq | hc
+              · exact heq
+              · have : hd₂.1 ≠ hd₁.1 := hnodup.left hd₁ hc
+                simp [heq'] at this
+        have hcondtl₂ : ∀ (x : α × β), x ∈ tl₁ ↔ x ∈ tl₂ := by
+          intro x
+          constructor
+          · intro hx
+            have hmem12 := (hmem x).mp (by simp [hx])
+            simp at hmem12
+            rcases hmem12 with hhd | htl
+            · rw [← hd₁eqhd₂] at hhd
+              have hnodup := nodupkey (hd₁ :: tl₁) h₁
+              rw [List.pairwise_cons] at hnodup
+              rw [hhd] at hx
+              have := hnodup.left hd₁ hx
+              simp at this
+            · exact htl
+          · intro hx
+            have hmem21 := (hmem x).mpr (by simp [hx])
+            simp at hmem21
+            rcases hmem21 with hhd | htl
+            · rw [hd₁eqhd₂] at hhd
+              have hnodup := nodupkey (hd₂ :: tl₂) h₂
+              rw [List.pairwise_cons] at hnodup
+              rw [hhd] at hx
+              have := hnodup.left hd₂ hx
+              simp at this
+            · exact htl
+        exact hd₁eqhd₂ ▸ congrArg (List.cons hd₂) (ih tl₂ h₁.left h₂.left hcondtl₂)
 
 theorem KeyValueList.erase (l : List (α×β)) (h: KeyValueList l) (a: α):
   KeyValueList (l.eraseP (·.1=a)) := by
@@ -571,7 +569,7 @@ theorem KeyValueList.addKV_mem [DecidableEq β] [Add β] (l: List (α×β)) (h: 
             by_cases hle : a≤hd.1 <;> simp[hle]
           . simp[hb'] at ih'
             have hgt : a > hd.1 := by
-              have := (List.sorted_cons.mp (KeyValueList.sorted (hd::tl) h)).left (a,b') ih'
+              have := (List.pairwise_cons.mp (KeyValueList.sorted (hd::tl) h)).left (a,b') ih'
               simp[LEByKey] at this
               exact lt_of_le_of_ne this hhd
             simp[LEByKey]
@@ -592,6 +590,150 @@ theorem KeyValueList.addKV_mem [DecidableEq β] [Add β] (l: List (α×β)) (h: 
             simp[hhd]
             right
             exact ih'₂
+
+theorem KeyValueList.addKV_find_same [DecidableEq α] [DecidableEq β] [AddCommMonoid β]
+  (l : List (α × β)) (hl : KeyValueList l) (a : α) (b : β) :
+  (((l.addKV a b).find? (·.1 = a)).map Prod.snd).getD 0 =
+    b + (((l.find? (·.1 = a)).map Prod.snd).getD 0) := by
+  cases hold : l.find? (·.1 = a) with
+  | none =>
+      cases hnew : (l.addKV a b).find? (·.1 = a) with
+      | none =>
+          have hnone := (List.find?_eq_none).1 hnew
+          rcases KeyValueList.addKV_mem l hl a b with ⟨b', hb'⟩
+          have := hnone (a, b') hb'
+          simp at this
+      | some p =>
+          have hp_mem : p ∈ l.addKV a b := List.mem_of_find?_eq_some hnew
+          have hp_key : p.1 = a := by
+            have htrue : decide (p.1 = a) = true := by
+              simpa using List.find?_some hnew
+            exact of_decide_eq_true htrue
+          suffices hp_snd : p.2 = b by
+            simp [hnew, hold, hp_snd]
+          have hp_spec := (KeyValueList.addKV_spec l hl a b p).1 hp_mem
+          simp [hp_key, hold] at hp_spec
+          rcases hp_spec with ⟨_, hp_eq⟩ | hex
+          · simp [hp_eq]
+          · rcases hex with ⟨z, hz, _⟩
+            have hnone := (List.find?_eq_none).1 hold
+            have := hnone (a, z) hz
+            simp at this
+  | some q =>
+      cases hnew : (l.addKV a b).find? (·.1 = a) with
+      | none =>
+          have hnone := (List.find?_eq_none).1 hnew
+          rcases KeyValueList.addKV_mem l hl a b with ⟨b', hb'⟩
+          have := hnone (a, b') hb'
+          simp at this
+      | some p =>
+          have hp_mem : p ∈ l.addKV a b := List.mem_of_find?_eq_some hnew
+          have hp_key : p.1 = a := by
+            have htrue : decide (p.1 = a) = true := by
+              simpa using List.find?_some hnew
+            exact of_decide_eq_true htrue
+          have hq_mem : q ∈ l := List.mem_of_find?_eq_some hold
+          have hq_key : q.1 = a := by
+            have htrue : decide (q.1 = a) = true := by
+              simpa using List.find?_some hold
+            exact of_decide_eq_true htrue
+          suffices hp_snd : p.2 = b + q.2 by
+            simp [hnew, hold, hp_snd]
+          have hp_spec := (KeyValueList.addKV_spec l hl a b p).1 hp_mem
+          simp [hp_key] at hp_spec
+          rcases hp_spec with ⟨hnoneOld, _⟩ | hex
+          · exfalso
+            have : (a, q.2) ∉ l := hnoneOld q.2
+            have hqa : (a, q.2) ∈ l := by
+              cases q with
+              | mk x y =>
+                  simp at hq_key hq_mem ⊢
+                  subst hq_key
+                  simpa using hq_mem
+            exact this hqa
+          · rcases hex with ⟨z, hz, hp_eq⟩
+            have hqz : q.2 = z := by
+              have := KeyValueList.functional l hl q hq_mem (a, z) hz hq_key
+              simpa [hq_key] using this
+            simpa [hp_eq, hqz]
+
+theorem KeyValueList.addKV_find_ne [DecidableEq α] [DecidableEq β] [AddCommMonoid β]
+  (l : List (α × β)) (hl : KeyValueList l) (a x : α) (b : β) (hxa : x ≠ a) :
+  (((l.addKV a b).find? (·.1 = x)).map Prod.snd).getD 0 =
+    (((l.find? (·.1 = x)).map Prod.snd).getD 0) := by
+  cases hold : l.find? (·.1 = x) with
+  | none =>
+      cases hnew : (l.addKV a b).find? (·.1 = x) with
+      | none => simp
+      | some p =>
+          have hp_mem : p ∈ l.addKV a b := List.mem_of_find?_eq_some hnew
+          have hp_key : p.1 = x := by
+            have htrue : decide (p.1 = x) = true := by
+              simpa using List.find?_some hnew
+            exact of_decide_eq_true htrue
+          have hnone := (List.find?_eq_none).1 hold
+          have hpa : p.1 ≠ a := by
+            simpa [hp_key] using hxa
+          have hp_old : p ∈ l := ((KeyValueList.addKV_spec_not_key l hl a b p) hpa).1 hp_mem
+          have := hnone p hp_old
+          simp [hp_key] at this
+  | some q =>
+      cases hnew : (l.addKV a b).find? (·.1 = x) with
+      | none =>
+          have hnone := (List.find?_eq_none).1 hnew
+          have hq_mem : q ∈ l := List.mem_of_find?_eq_some hold
+          have hq_key : q.1 = x := by
+            have htrue : decide (q.1 = x) = true := by
+              simpa using List.find?_some hold
+            exact of_decide_eq_true htrue
+          have hqa : q.1 ≠ a := by
+            simpa [hq_key] using hxa
+          have hq_new : q ∈ l.addKV a b := ((KeyValueList.addKV_spec_not_key l hl a b q) hqa).2 hq_mem
+          have := hnone q hq_new
+          simp [hq_key] at this
+      | some p =>
+          have hp_mem : p ∈ l.addKV a b := List.mem_of_find?_eq_some hnew
+          have hp_key : p.1 = x := by
+            have htrue : decide (p.1 = x) = true := by
+              simpa using List.find?_some hnew
+            exact of_decide_eq_true htrue
+          have hq_mem : q ∈ l := List.mem_of_find?_eq_some hold
+          have hq_key : q.1 = x := by
+            have htrue : decide (q.1 = x) = true := by
+              simpa using List.find?_some hold
+            exact of_decide_eq_true htrue
+          have hpa : p.1 ≠ a := by
+            simpa [hp_key] using hxa
+          have hp_old : p ∈ l := ((KeyValueList.addKV_spec_not_key l hl a b p) hpa).1 hp_mem
+          have hpq : p.2 = q.2 := by
+            have := KeyValueList.functional l hl p hp_old q hq_mem (by simpa [hp_key, hq_key])
+            simpa using this
+          simp [hnew, hold, hpq]
+
+theorem KeyValueList.find?_eq_some_of_mem
+  (l : List (α × β)) (hl : KeyValueList l) {a : α} {b : β} (hab : (a, b) ∈ l) :
+  l.find? (·.1 = a) = some (a, b) := by
+  cases hfind : l.find? (·.1 = a) with
+  | none =>
+      have hnone := (List.find?_eq_none).1 hfind
+      have : ¬ (a, b) ∈ l := by
+        intro hab'
+        have := hnone (a, b) hab'
+        simp at this
+      exact False.elim (this hab)
+  | some p =>
+      have hp_mem : p ∈ l := List.mem_of_find?_eq_some hfind
+      have hp_key : p.1 = a := by
+        have htrue : decide (p.1 = a) = true := by
+          simpa using List.find?_some hfind
+        exact of_decide_eq_true htrue
+      have hp_snd : p.2 = b := by
+        have := KeyValueList.functional l hl p hp_mem (a, b) hab hp_key
+        simpa using this
+      cases p with
+      | mk a' b' =>
+          simp at hp_key hp_snd
+          simp [hp_key, hp_snd]
 
 def KeyValueList.addKVFold [DecidableEq β] [Add β]
   (ab: α×β) (l : {l: List (α×β) // KeyValueList l}) :

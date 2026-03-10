@@ -142,7 +142,7 @@ theorem TropicalN.absorptive : absorptive (Tropical (WithTop ℕ)) := by
 /-- Times distributes over monus on tropical semirings made of an order
   strictly compatible with addition, with an additional top element. -/
 theorem Tropical.mul_sub_left_distributive
-  [LinearOrder α] [AddCommMonoid α] [IsOrderedAddMonoid α] [AddLeftStrictMono α]:
+  [LinearOrder α] [AddCancelCommMonoid α] [IsOrderedAddMonoid α] [AddLeftStrictMono α]:
   mul_sub_left_distributive (Tropical (WithTop α)) := by
     intro a b c
     simp[(· - ·), Sub.sub]

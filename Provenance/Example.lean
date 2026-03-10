@@ -3,14 +3,12 @@ import Mathlib.Data.Finsupp.Single
 import Mathlib.Data.Multiset.Basic
 import Mathlib.Data.Multiset.Fintype
 
-import Provenance.QueryAnnotatedDatabase
-import Provenance.QueryRewriting
-import Provenance.SemiringWithMonus
-
 import Provenance.Semirings.Nat
 import Provenance.Semirings.Tropical
-
 import Provenance.Util.ValueTypeString
+import Provenance.SemiringWithMonus
+import Provenance.QueryAnnotatedDatabase
+import Provenance.QueryRewriting
 
 def r : Relation String 4 := Multiset.ofList [
   !["1", "John", "Director", "New York"],
@@ -32,8 +30,8 @@ def q₀ := ε (Π ![#3] qPersonnel)
 /- This query looks for cities with ≥2 persons -/
 def q₁ := ε ( Π ![#3]
   (
-    σ (Filter.BT (#0 < #4)) (
-      Query.Sel (Filter.BT (#3 == #7))
+    σ (DBFilter.BT (#0 < #4)) (
+      Query.Sel (DBFilter.BT (#3 == #7))
         (@Query.Prod _ _ _ 8 (by decide) qPersonnel qPersonnel)
     )
   )

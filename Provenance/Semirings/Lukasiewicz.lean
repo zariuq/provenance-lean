@@ -223,16 +223,11 @@ instance : LinearOrder Lukasiewicz where
   max_def := by
     intro a b
     exact LinearOrder.max_def a b
+  compare a b := compareOfLessAndEq a b
   compare_eq_compareOfLessAndEq := by
     intro a b
-    unfold compareOfLessAndEq
-    by_cases hab: a<b <;> simp[hab]
-    . apply compare_lt_iff_lt.mpr
-      exact hab
-    . by_cases habeq: a=b <;> simp[habeq]
-      . apply compare_gt_iff_gt.mpr
-        simp at hab
-        exact lt_of_le_of_ne hab (fun a ↦ habeq (id (Eq.symm a)))
+    simp only [compareOfLessAndEq]
+    split_ifs <;> simp_all
 
 instance : IsOrderedAddMonoid Lukasiewicz where
   add_le_add_left := by
