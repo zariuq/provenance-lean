@@ -164,6 +164,6 @@ theorem mul_sub_left_distributive : mul_sub_left_distributive Viterbi := by
     by_cases ha0 : (a : NNReal) = 0
     · simp [ha0]
     · rw [if_neg fun habc => hbc (le_of_mul_le_mul_left habc
-        (lt_of_le_of_ne (zero_le _) (Ne.symm ha0)))]
+        (lt_of_le_of_ne zero_le' (Ne.symm ha0)))]
 
 end Viterbi
