@@ -102,7 +102,6 @@ instance [LinearOrderedAddCommMonoidWithTop α] : SemiringWithMonus (Tropical α
     split_ifs with h
     . simp
       left
-      simp at h
       exact h
     . simp at h
       apply Iff.intro

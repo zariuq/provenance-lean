@@ -385,8 +385,7 @@ private lemma diffJoin1Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
       omega
     have hleft :
         Tuple.cast h (Fin.append s d) (k.castLE (by omega)) = s (k.castLE (by simp)) := by
-      simpa [Tuple.cast] using
-        (Query.rewriting_append_left s d h (k := k.castLE (by omega)) hkleft)
+      exact Query.rewriting_append_left s d h (k := k.castLE (by omega)) hkleft
     have hright :
         Tuple.cast h (Fin.append s d) (Fin.ofNat (2 * n + 1) (↑k + n + 1)) = d k := by
       have hmod : (↑k + n + 1) % (2 * n + 1) = ↑k + n + 1 := by
@@ -394,9 +393,15 @@ private lemma diffJoin1Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
         omega
       have hknot : ¬ Fin.ofNat (2 * n + 1) (↑k + n + 1) < n + 1 := by
         simp [Fin.ofNat, hmod]
-      simpa [Tuple.cast, Fin.ofNat, hmod] using
-        (Query.rewriting_append_right s d h
-          (k := Fin.ofNat (2 * n + 1) (↑k + n + 1)) hknot)
+      have hlem := Query.rewriting_append_right s d h
+        (k := Fin.ofNat (2 * n + 1) (↑k + n + 1)) hknot
+      have hidx : (⟨↑(Fin.ofNat (2 * n + 1) (↑k + n + 1)) - (n + 1), by
+          simp only [Fin.ofNat, hmod]; omega⟩ : Fin n) = k := by
+        apply Fin.ext
+        simp only [Fin.ofNat, hmod]
+        omega
+      rw [hidx] at hlem
+      exact hlem
     rw [hleft, hright] at hk
     simpa [diffKeyProj] using hk.symm
   · intro hsd
@@ -407,8 +412,7 @@ private lemma diffJoin1Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
       omega
     have hleft :
         Tuple.cast h (Fin.append s (diffKeyProj s)) (k.castLE (by omega)) = s (k.castLE (by simp)) := by
-      simpa [Tuple.cast] using
-        (Query.rewriting_append_left s (diffKeyProj s) h (k := k.castLE (by omega)) hkleft)
+      exact Query.rewriting_append_left s (diffKeyProj s) h (k := k.castLE (by omega)) hkleft
     have hright :
         Tuple.cast h (Fin.append s (diffKeyProj s)) (Fin.ofNat (2 * n + 1) (↑k + n + 1)) =
           diffKeyProj s k := by
@@ -417,9 +421,12 @@ private lemma diffJoin1Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
         omega
       have hknot : ¬ Fin.ofNat (2 * n + 1) (↑k + n + 1) < n + 1 := by
         simp [Fin.ofNat, hmod]
-      simpa [Tuple.cast, diffKeyProj, Fin.ofNat, hmod] using
-        (Query.rewriting_append_right s (diffKeyProj s) h
-          (k := Fin.ofNat (2 * n + 1) (↑k + n + 1)) hknot)
+      have hlem := Query.rewriting_append_right s (diffKeyProj s) h
+        (k := Fin.ofNat (2 * n + 1) (↑k + n + 1)) hknot
+      rw [show (⟨↑(Fin.ofNat (2 * n + 1) (↑k + n + 1)) - (n + 1), by
+          simp only [Fin.ofNat, hmod]; omega⟩ : Fin n) = k from
+        Fin.ext (by simp only [Fin.ofNat, hmod]; omega)] at hlem
+      exact hlem
     rw [hleft, hright]
     simp [diffKeyProj]
 
@@ -436,8 +443,7 @@ private lemma diffJoin2Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
       omega
     have hleft :
         Tuple.cast h (Fin.append s d) (k.castLE (by omega)) = s (k.castLE (by simp)) := by
-      simpa [Tuple.cast] using
-        (Query.rewriting_append_left s d h (k := k.castLE (by omega)) hkleft)
+      exact Query.rewriting_append_left s d h (k := k.castLE (by omega)) hkleft
     have hright :
         Tuple.cast h (Fin.append s d) (Fin.ofNat (2 * n + 2) (↑k + n + 1)) =
           d (k.castLE (by simp)) := by
@@ -446,9 +452,14 @@ private lemma diffJoin2Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
         omega
       have hknot : ¬ Fin.ofNat (2 * n + 2) (↑k + n + 1) < n + 1 := by
         simp [Fin.ofNat, hmod]
-      simpa [Tuple.cast, diffKeyProj, Fin.ofNat, hmod] using
-        (Query.rewriting_append_right s d h
-          (k := Fin.ofNat (2 * n + 2) (↑k + n + 1)) hknot)
+      have hlem := Query.rewriting_append_right s d h
+        (k := Fin.ofNat (2 * n + 2) (↑k + n + 1)) hknot
+      have hval : ↑(Fin.ofNat (2 * n + 2) (↑k + n + 1)) = ↑k + n + 1 := by
+        rw [Fin.val_ofNat]; exact hmod
+      rw [show (⟨↑(Fin.ofNat (2 * n + 2) (↑k + n + 1)) - (n + 1), by
+          omega⟩ : Fin (n + 1)) = k.castLE (by simp) from
+        Fin.ext (by simp only [Fin.val_castLE, hval]; omega)] at hlem
+      exact hlem
     rw [hleft, hright] at hk
     simpa [diffKeyProj] using hk.symm
   · intro hsd
@@ -459,8 +470,7 @@ private lemma diffJoin2Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
       omega
     have hleft :
         Tuple.cast h (Fin.append s d) (k.castLE (by omega)) = s (k.castLE (by simp)) := by
-      simpa [Tuple.cast] using
-        (Query.rewriting_append_left s d h (k := k.castLE (by omega)) hkleft)
+      exact Query.rewriting_append_left s d h (k := k.castLE (by omega)) hkleft
     have hright :
         Tuple.cast h (Fin.append s d) (Fin.ofNat (2 * n + 2) (↑k + n + 1)) =
           d (k.castLE (by simp)) := by
@@ -469,9 +479,14 @@ private lemma diffJoin2Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
         omega
       have hknot : ¬ Fin.ofNat (2 * n + 2) (↑k + n + 1) < n + 1 := by
         simp [Fin.ofNat, hmod]
-      simpa [Tuple.cast, diffKeyProj, Fin.ofNat, hmod] using
-        (Query.rewriting_append_right s d h
-          (k := Fin.ofNat (2 * n + 2) (↑k + n + 1)) hknot)
+      have hlem := Query.rewriting_append_right s d h
+        (k := Fin.ofNat (2 * n + 2) (↑k + n + 1)) hknot
+      have hval : ↑(Fin.ofNat (2 * n + 2) (↑k + n + 1)) = ↑k + n + 1 := by
+        rw [Fin.val_ofNat]; exact hmod
+      rw [show (⟨↑(Fin.ofNat (2 * n + 2) (↑k + n + 1)) - (n + 1), by
+          omega⟩ : Fin (n + 1)) = k.castLE (by simp) from
+        Fin.ext (by simp only [Fin.val_castLE, hval]; omega)] at hlem
+      exact hlem
     rw [hleft, hright]
     simpa [diffKeyProj] using hk.symm
 
@@ -694,7 +709,8 @@ private lemma diff_present_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus 
                     (Multiset.map (fun p ↦ Fin.append p.1 p.2)
                       (Multiset.product (AnnotatedRelation.toComposite r₁)
                         (groupedDedup r₂).toComposite)))) := by
-          simpa [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul, Multiset.map_map] using ih
+          simp only [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul, Multiset.map_map] at ih ⊢
+          exact ih
         have hhead :
             (if h : u ∈ Multiset.map Prod.fst r₂ then
                 {AnnotatedTuple.toComposite
@@ -723,7 +739,8 @@ private lemma diff_present_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus 
                     (Multiset.map (fun p ↦ Fin.append p.1 p.2)
                       (Multiset.product (AnnotatedRelation.toComposite r₁)
                         (groupedDedup r₂).toComposite)))) := by
-          simpa [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul, Multiset.map_map] using ih
+          simp only [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul, Multiset.map_map] at ih ⊢
+          exact ih
         have hhead :
             (if h : u ∈ Multiset.map Prod.fst r₂ then
                 {AnnotatedTuple.toComposite
@@ -961,8 +978,7 @@ private lemma diff_absent_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus K
           rw [Multiset.map_cons, Multiset.map_zero]
           have hproj :
               diffProj1 (Tuple.cast hcast (Fin.append t (diffKeyProj t))) = t := by
-            simpa [diffProj1] using
-              (proj_cast_append (s := t) (d := diffKeyProj t) (h := hcast))
+            exact proj_cast_append (s := t) (d := diffKeyProj t) (h := hcast)
           simp only [Function.comp]
           rw [hproj]
           rfl
@@ -1056,7 +1072,8 @@ private lemma diff_absent_branch_surface {T K : Type} [ValueType T] [SemiringWit
             (fun t t' => DBFilter.And t t') DBFilter.True).eval
           S) := by
     exact hpred.trans (hra.symm.trans hcond')
-  simpa [S, D] using hmain
+  simp only [S, D] at hmain
+  exact hmain
 
 private lemma diff_present_lookup_to_sum {T K : Type} [ValueType T] [SemiringWithMonus K]
     [DecidableEq K] [HasAltLinearOrder K] {n : ℕ}
@@ -1290,8 +1307,7 @@ theorem Query.rewriting_valid
       · -- Part 1: toComposite of absent-key filter = Part1.evaluate
         simp only [Query.evaluate, ← hih₁, ← hih₂, Term.eval]
         rw [AnnotatedRelation.toComposite_filter]
-        simpa [r₁, r₂] using
-          (diff_absent_branch_surface (r₁ := r₁) (r₂ := r₂))
+        exact diff_absent_branch_surface (r₁ := r₁) (r₂ := r₂)
       · -- Part 2: toComposite of present-key monus = Part2.evaluate
         simp only [Query.evaluate, ← hih₁, ← hih₂, Term.eval]
         have hpresent := diff_present_branch_surface (r₁ := r₁) (r₂ := r₂)

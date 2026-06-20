@@ -49,7 +49,8 @@ theorem groupByKey_find [ValueType T] [SemiringWithMonus K] [DecidableEq K] [Has
             ((((Multiset.foldr KeyValueList.addKVFold ⟨[], True.intro⟩ r)).1.find?
                 (·.1 = u')).map Prod.snd).getD 0 =
               (Multiset.map Prod.snd (Multiset.filter (fun t => t.1 = u') r)).sum := by
-          simpa [groupByKey] using ih
+          simp only [groupByKey] at ih
+          exact ih
         rw [ih']
         rw [Multiset.filter_cons_of_pos _ (by rfl)]
         exact (Multiset.sum_cons α _).symm.trans
@@ -73,7 +74,8 @@ theorem groupByKey_find [ValueType T] [SemiringWithMonus K] [DecidableEq K] [Has
             ((((Multiset.foldr KeyValueList.addKVFold ⟨[], True.intro⟩ r)).1.find?
                 (·.1 = u)).map Prod.snd).getD 0 =
               (Multiset.map Prod.snd (Multiset.filter (fun t => t.1 = u) r)).sum := by
-          simpa [groupByKey] using ih
+          simp only [groupByKey] at ih
+          exact ih
         rw [ih']
         simp [h]
         have hmap :
@@ -348,8 +350,9 @@ theorem groupByKey_toComposite_eq_rewritingDedup [ValueType T] [SemiringWithMonu
   · intro i
     have hi : i = 0 := Fin.eq_zero i
     subst hi
-    simpa [keyEmbed, AggFunc.eval, AnnotatedTuple.toComposite] using
-      groupedDedup_lastCoordinate_eq_rewritingDedup (r := r) x
+    simp only [keyEmbed, AggFunc.eval, AnnotatedTuple.toComposite, Function.comp,
+      Fin.append_right, Fin.addCases_right, Matrix.cons_val_zero, Matrix.cons_val_fin_one]
+    exact groupedDedup_lastCoordinate_eq_rewritingDedup (r := r) x
 
 theorem diff_split [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
     (r₁ r₂ : AnnotatedRelation T K n) :
