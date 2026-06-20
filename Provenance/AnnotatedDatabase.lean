@@ -92,8 +92,8 @@ theorem AnnotatedRelation.toComposite_filter [Zero K] (r : AnnotatedRelation T K
 @[simp]
 theorem AnnotatedRelation.toComposite_add {T: Type} {K: Type} (ar₁ ar₂: AnnotatedRelation T K n):
    (ar₁ + ar₂).toComposite = ar₁.toComposite + ar₂.toComposite := by
-    unfold toComposite
-    rw[Multiset.map_add]
+    simp only [toComposite]
+    exact Multiset.map_add _ _ _
 
 def AnnotatedDatabase.toComposite (d: AnnotatedDatabase T K): Database (T⊕K) :=
   d.map λ (s, ⟨n',r⟩) ↦ (s, ⟨n'+1,r.toComposite⟩)
@@ -202,39 +202,16 @@ theorem AnnotatedRelation.toComposite_map_product {K: Type} {T: Type}
       else if ↑k<n₁+n₂ then x.2 (@Fin.ofNat (n₂+1) _ (k.toNat - n₁))
       else (x.1 (Fin.last n₁) * x.2 (Fin.last n₂)))
     (Multiset.product ar₁.toComposite ar₂.toComposite) := by
+  -- `toComposite` is `Multiset.map (·.toComposite)`, so the LHS is a `map ∘ map`
+  -- over the product, while the RHS reindexes each factor by `toComposite` first.
+  -- Distribute everything down to a single `bind`/`map` form on both sides and
+  -- close pointwise with `toComposite_join`.
   unfold toComposite Multiset.product
-  repeat rw[Multiset.map_map]
-  repeat rw[Multiset.map_bind]
-  rw[Multiset.ext]
-  intro t
-  repeat rw[Multiset.count_bind]
-  apply congrArg
-  rw[Multiset.ext]
-  intro c
-  repeat rw[Multiset.count_map]
-  simp
-  conv_lhs =>
-    args
-    args
-    ext
-    rw[Multiset.count_map]
-    skip
-  apply Multiset.card_eq_card_of_rel
-  case h.r => exact λ ta t ↦ AnnotatedTuple.toComposite ta = t
-  case h.h =>
-    rw[← Multiset.rel_map_left]
-    rw[Multiset.rel_eq]
-    rw[Multiset.filter_map]
-    congr
-    funext ta₁
-    simp
-    rw[Multiset.count_map]
-    apply eq_imp_eq_equiv_eq
-    congr
-    funext ta₂
-    apply propext
-    apply eq_imp_eq_equiv_eq
-    exact AnnotatedTuple.toComposite_join _ _
+  simp only [Multiset.map_bind, Multiset.bind_map, Multiset.map_map, Function.comp]
+  refine Multiset.bind_congr fun x₁ _ => ?_
+  refine Multiset.map_congr rfl fun x₂ _ => ?_
+  -- The pointwise identity is exactly `toComposite_join`.
+  exact AnnotatedTuple.toComposite_join x₁ x₂
 
 theorem AnnotatedRelation.cast_toComposite {T: Type} {K: Type}
   (ar: AnnotatedRelation T K n) (h': n+1=m+1) (h: n = m) :

@@ -164,7 +164,6 @@ theorem Tropical.mul_sub_left_distributive
         rcases this with ⟨x, hx⟩
         have h: untrop a + untrop b < untrop a + untrop c := by
           simp only[(· + ·), Add.add]
-          unfold Option.map₂ Option.bind Option.map
           simp[hx]
           by_cases hb: untrop b = ⊤
           . simp[hb] at h
