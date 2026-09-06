@@ -20,8 +20,8 @@ def groupByKeyLookup [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAlt
     (r : AnnotatedRelation T K n) (u : Tuple T n) : K :=
   (((groupByKey r).val.find? (·.1 = u)).map Prod.snd).getD 0
 
-theorem groupByKey_find [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
-  (r : AnnotatedRelation T K n) (u : Tuple T n) :
+private theorem groupByKey_find_pairs [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
+  (r : Multiset (Tuple T n × K)) (u : Tuple T n) :
   (((groupByKey r).val.find? (·.1 = u)).map Prod.snd).getD 0 =
     ((r.filter (fun t => t.1 = u)).map Prod.snd).sum := by
   induction r using Multiset.induction_on with
@@ -55,7 +55,7 @@ theorem groupByKey_find [ValueType T] [SemiringWithMonus K] [DecidableEq K] [Has
         rw [Multiset.filter_cons_of_pos _ (by rfl)]
         exact (Multiset.sum_cons α _).symm.trans
           (congrArg Multiset.sum
-            (@Multiset.map_cons (AnnotatedTuple T K n) K Prod.snd (u', α) _).symm)
+            (@Multiset.map_cons (Tuple T n × K) K Prod.snd (u', α) _).symm)
       · unfold groupByKey
         erw [Multiset.foldr_cons]
         have hlookup :
@@ -78,12 +78,13 @@ theorem groupByKey_find [ValueType T] [SemiringWithMonus K] [DecidableEq K] [Has
           exact ih
         rw [ih']
         simp [h]
-        have hmap :
-            Multiset.map Prod.snd (Multiset.filter (fun t => t.1 = u) r) =
-              Multiset.map (fun x => x.2) (Multiset.filter (fun t => t.1 = u) r) := by
-          rfl
-        rw [hmap]
-        rfl
+
+
+theorem groupByKey_find [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
+  (r : AnnotatedRelation T K n) (u : Tuple T n) :
+  (((groupByKey r).val.find? (·.1 = u)).map Prod.snd).getD 0 =
+    ((r.filter (fun t => t.1 = u)).map Prod.snd).sum := by
+  exact groupByKey_find_pairs r u
 
 theorem groupByKeyLookup_eq_sum [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
     (r : AnnotatedRelation T K n) (u : Tuple T n) :
@@ -221,7 +222,7 @@ theorem groupByKey_mem_iff [ValueType T] [SemiringWithMonus K] [DecidableEq K] [
 theorem groupByKey_eq_groupedDedup [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
   (r : AnnotatedRelation T K n) :
   Multiset.ofList ((groupByKey r).val) = groupedDedup r := by
-  rw [Multiset.ext]
+  refine (@Multiset.ext (Tuple T n × K) _ _ _).mpr ?_
   intro x
   rcases x with ⟨u, β⟩
   let s : Multiset (Tuple T n × K) := groupedDedup r
@@ -274,7 +275,7 @@ theorem groupByKey_eq_groupedDedup [ValueType T] [SemiringWithMonus K] [Decidabl
     simp [hxL, hxR]
 
 theorem groupedDedup_lastCoordinate_eq_rewritingDedup [ValueType T] [SemiringWithMonus K]
-    [DecidableEq K] [HasAltLinearOrder K] (r : AnnotatedRelation T K n) (x : Tuple T n) :
+    [DecidableEq K] [HasAltLinearOrder K] (r : Multiset (Tuple T n × K)) (x : Tuple T n) :
   Sum.inr (Multiset.map Prod.snd (Multiset.filter (fun t ↦ t.1 = x) r)).sum =
     Multiset.fold addFn 0
       (Multiset.map (fun x ↦ x (Fin.last n))
@@ -317,6 +318,11 @@ theorem groupByKey_toComposite_eq_rewritingDedup [ValueType T] [SemiringWithMonu
     let d : Database (T ⊕ K) := [("__tmp", ⟨n + 1, r.toComposite⟩)]
     (Query.Agg (fun (k : Fin n) => k.castLE (by simp)) ![#(Fin.last n)] ![AggFunc.sum]
       (@Query.Rel (T ⊕ K) (n + 1) "__tmp")).evaluate d := by
+  have aggregate := Query.evaluate.eq_8
+    [("__tmp", ⟨n + 1, r.toComposite⟩)] (n + 1) n 1
+    (fun (k : Fin n) => k.castLE (Nat.le_succ n))
+    ![#(Fin.last n)] ![AggFunc.sum] (@Query.Rel (T ⊕ K) (n + 1) "__tmp")
+  refine Eq.trans ?_ aggregate.symm
   erw [groupByKey_eq_groupedDedup]
   simp [Query.evaluate, AnnotatedRelation.toComposite, groupedDedup, Database.find, Database.find.f,
     Term.eval, Fin.append]
@@ -330,29 +336,50 @@ theorem groupByKey_toComposite_eq_rewritingDedup [ValueType T] [SemiringWithMonu
     have := congrFun hxy k
     simpa [keyEmbed] using this
   have hproj : Multiset.map projKey r = Multiset.map keyEmbed (Multiset.map Prod.fst r) := by
-    rw [Multiset.map_map]
+    refine Eq.trans ?_ (Multiset.map_map _ _ _).symm
     refine Multiset.map_congr rfl ?_
     intro x hx
     funext k
-    simp [projKey, keyEmbed, AnnotatedTuple.toComposite]
+    exact AnnotatedTuple.toComposite_key x k
   have hbase : (Multiset.map projKey r).dedup = Multiset.map keyEmbed leftBase := by
     dsimp [leftBase]
     rw [hproj, Multiset.dedup_map_of_injective keyEmbed_injective]
+  let database : Database (T ⊕ K) := [("__tmp", ⟨n + 1, r.toComposite⟩)]
+  let relation : Query (T ⊕ K) (n + 1) := .Rel (n + 1) "__tmp"
+  let projection : Tuple (Term (T ⊕ K) (n + 1)) n :=
+    fun k => #(k.castLE (Nat.le_succ n))
+  have relationValue : relation.evaluate database = r.toComposite := by
+    refine (Query.evaluate.eq_1 database "__tmp").trans ?_
+    simp [database, Database.find, Database.find.f]
+  have projectionValue : (Query.Proj projection relation).evaluate database =
+      Multiset.map projKey r := by
+    refine (Query.evaluate.eq_2 database (n + 1) relation projection).trans ?_
+    refine (congrArg (Multiset.map (fun t k => (projection k).eval t)) relationValue).trans ?_
+    exact Multiset.map_map _ _ _
+  have dedupValue : (Query.Dedup (Query.Proj projection relation)).evaluate database =
+      (Multiset.map projKey r).dedup :=
+    (Query.evaluate.eq_6 database _).trans (congrArg Multiset.dedup projectionValue)
+  erw [relationValue, dedupValue]
   rw [hbase]
   show _ = Multiset.map _ (Multiset.map keyEmbed ((Multiset.map Prod.fst r).dedup))
-  rw [Multiset.map_map]
+  erw [Multiset.map_map, Multiset.map_map]
   refine Multiset.map_congr rfl ?_
   intro x hx
   funext k
   refine Fin.addCases ?_ ?_ k
   · intro i
-    simp [keyEmbed, AnnotatedTuple.toComposite]
+    dsimp only [Function.comp, AnnotatedTuple.toComposite]
+    refine (Fin.append_left _ _ i).trans ?_
+    exact (Fin.addCases_left (motive := fun _ => T ⊕ K)
+      (left := keyEmbed x) i).symm
   · intro i
     have hi : i = 0 := Fin.eq_zero i
     subst hi
     simp only [keyEmbed, AggFunc.eval, AnnotatedTuple.toComposite, Function.comp,
       Fin.append_right, Fin.addCases_right, Matrix.cons_val_zero, Matrix.cons_val_fin_one]
-    exact groupedDedup_lastCoordinate_eq_rewritingDedup (r := r) x
+    have coordinates := groupedDedup_lastCoordinate_eq_rewritingDedup (r := r) x
+    refine coordinates.trans ?_
+    congr 3
 
 theorem diff_split [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
     (r₁ r₂ : AnnotatedRelation T K n) :
@@ -361,31 +388,23 @@ theorem diff_split [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLi
     AnnotatedRelation.toComposite ((r₁.filter fun ta => ta.1 ∈ r₂.map Prod.fst).map
       fun x => (x.1, x.2 - groupByKeyLookup r₂ x.1)) := by
   classical
-  simp only [AnnotatedRelation.toComposite]
-  induction r₁ using Multiset.induction_on with
-  | empty =>
-      simp [Multiset.filter_zero]
-      exact (Multiset.add_zero 0).symm
-  | @cons p r₁ ih =>
-    rcases p with ⟨u, α⟩
-    by_cases hm : u ∈ r₂.map Prod.fst
-    · have hnot : ¬(u ∉ r₂.map Prod.fst) := by simpa using hm
-      simp only [Multiset.map_cons, Multiset.filter_cons, if_neg hnot, if_pos hm,
-                 Multiset.map_add, Multiset.map_singleton, zero_add,
-                 Multiset.map_cons]
-      rw [ih]
-      rw [Multiset.singleton_add]
-      exact (Multiset.add_cons _ _ _).symm
-    · have hm' : u ∉ r₂.map Prod.fst := hm
-      have habs : groupByKeyLookup r₂ u = 0 :=
-          groupByKeyLookup_eq_zero_of_not_mem_key _ _ hm'
-      simp only [habs, monus_zero, Multiset.map_cons, Multiset.filter_cons,
-                 if_pos hm', if_neg (show ¬u ∈ r₂.map Prod.fst from hm),
-                 Multiset.map_add, Multiset.map_zero, Multiset.map_cons]
-      rw [ih]
-      simp only [Multiset.map_singleton, Multiset.zero_add]
-      rw [Multiset.singleton_add]
-      exact (Multiset.cons_add _ _ _).symm
+  have splitMap {A : Type} (p : A → Prop) [DecidablePred p]
+      (f : A → A) (fixed : ∀ x, ¬p x → f x = x) (s : Multiset A) :
+      s.map f = s.filter (fun x => ¬p x) + (s.filter p).map f := by
+    induction s using Multiset.induction_on with
+    | empty => simp
+    | cons x s ih =>
+      by_cases hx : p x
+      · simp [hx, ih]
+      · simp [hx, fixed x hx, ih]
+  have splitRelation := splitMap
+    (fun (x : AnnotatedTuple T K n) => x.1 ∈ r₂.map Prod.fst)
+    (fun (x : AnnotatedTuple T K n) => (x.1, x.2 - groupByKeyLookup r₂ x.1))
+    (fun x absent => by
+      have zero := groupByKeyLookup_eq_zero_of_not_mem_key r₂ x.1 absent
+      exact Prod.ext rfl (by rw [zero, monus_zero])) r₁
+  exact (congrArg AnnotatedRelation.toComposite splitRelation).trans
+    (AnnotatedRelation.toComposite_add _ _)
 
 def Query.evaluateAnnotated (q: Query T n) (hq: q.noAgg) (d: AnnotatedDatabase T K) : AnnotatedRelation T K n := match q with
 | Rel   n  s  =>

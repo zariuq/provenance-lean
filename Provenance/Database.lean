@@ -28,12 +28,7 @@ theorem Tuple.cast_get {T: Type} (heq: n=m) (t: Tuple T n) (k: Fin m) :
     rfl
 
 instance [DecidableEq T] : DecidableEq (Tuple T n) :=
-  λ t₁ t₂ =>
-    if h : ∀ k, t₁ k = t₂ k then isTrue (funext h)
-    else isFalse (by
-      intro h'
-      apply h
-      exact fun k => congrFun h' k)
+  inferInstanceAs (DecidableEq (Fin n → T))
 
 instance [Repr α] : Repr (Tuple α n) := ⟨Tuple.repr⟩
 
@@ -47,18 +42,13 @@ instance [ToString T] : ToString (Tuple T n) where
     "(" ++ String.intercalate ", " (List.ofFn (fun i => toString (t i))) ++ ")"
 
 instance : DecidableRel (λ (t₁ t₂: Tuple T n) => t₁ = t₂) :=
-  λ f g ↦
-    if h : ∀ i, f i = g i then
-      isTrue (funext h)
-    else
-      isFalse (fun H => h (congrFun H))
+  inferInstanceAs (DecidableEq (Fin n → T))
 
-instance : DecidableRel (λ (t₁ t₂: Tuple T n) => t₁ < t₂) :=
-  λ f g ↦
-    if h : ∃ i : Fin n, (∀ j, j < i → f j = g j) ∧ f i < g i then
-      isTrue (h)
-    else
-      isFalse (h)
+instance : DecidableRel (λ (t₁ t₂: Tuple T n) => t₁ < t₂) := by
+  intro f g
+  change Fin n → T at f g
+  change Decidable (∃ i : Fin n, (∀ j, j < i → f j = g j) ∧ f i < g i)
+  infer_instance
 
 instance : LinearOrder (Tuple T n) where
   le_refl := by simp[(· ≤ ·)]
@@ -166,6 +156,8 @@ instance : LinearOrder (Tuple T n) where
           funext i
           by_contra hneq
           exact hnone ⟨i, hneq⟩
+        letI : DecidablePred (fun j : Fin n => ¬ a j = b j) :=
+          fun j => inferInstanceAs (Decidable ((a : Fin n → T) j ≠ (b : Fin n → T) j))
         let k : Fin n := Fin.find (fun j ↦ ¬ a j = b j) hex
         use k
         constructor
@@ -254,6 +246,7 @@ def Relation.cast_eq (r: Relation T n) (s: Relation T m) (heq: n=m) :
     simp[Relation.cast, Tuple.cast]
     subst heq
     simp
+    exact Iff.of_eq ((congrArg (fun value => s = value) (Multiset.map_id r)).symm)
 
 instance : Add (Relation T arity) := inferInstanceAs (Add (Multiset (Tuple T arity)))
 instance : Sub (Relation T arity) := inferInstanceAs (Sub (Multiset (Tuple T arity)))

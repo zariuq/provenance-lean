@@ -158,55 +158,42 @@ instance : CanonicallyOrderedAdd (Which α) where
 
   le_self_add := by
     intro a b
-    cases a <;> cases b <;> simp [(· ≤ ·)]
+    cases a <;> cases b <;> simp [(· ≤ ·)] <;> tauto
 
   le_add_self := by
     intro a b
-    cases a <;> cases b <;> simp [(· ≤ ·)]
+    cases a <;> cases b <;> simp [(· ≤ ·)] <;> tauto
 
 instance : IsOrderedAddMonoid (Which α) where
   add_le_add_left := by
-    intro a b
-    simp[(· + ·),Add.add,(· ≤ ·)]
-    cases a <;> cases b <;> intro h c <;> cases c <;> simp <;> simp at h
-    . rename_i x y z
-      exact Finset.union_subset_union_left h
-    . assumption
-
+    intro a b h c
+    cases a <;> cases b <;> cases c <;>
+      simp_all [(· + ·), Add.add, (· ≤ ·)] <;> tauto
   add_le_add_right := by
-    intro a b
-    simp[(· + ·),Add.add,(· ≤ ·)]
-    cases a <;> cases b <;> intro h c <;> cases c <;> simp <;> simp at h
-    . rename_i x y z
-      exact Finset.union_subset_union_right h
-    . assumption
+    intro a b h c
+    cases a <;> cases b <;> cases c <;>
+      simp_all [(· + ·), Add.add, (· ≤ ·)] <;> tauto
 
 instance : SemiringWithMonus (Which α) where
   monus_spec := by
     intro a b c
-    simp[(· + ·),Add.add,(· - ·),Sub.sub,(· ≤ ·)]
-    cases ha : a <;> rename_i sa <;> cases hb : b <;> cases hc : c <;> simp
-    . rename_i sb sc
-      by_cases h' : sa ⊆ sb <;> simp[h']
-      . intro x hx
-        exact Finset.mem_union_left sc (h' hx)
-      . apply Iff.intro
-        . intro h₁ x hx
+    cases a <;> cases b <;> cases c <;>
+      simp [(· + ·), Add.add, (· - ·), Sub.sub, (· ≤ ·)]
+    · rename_i sa sb sc
+      split_ifs with h
+      · simp only [(· ≤ ·), true_iff]
+        intro x hx
+        exact Or.inl (h hx)
+      · simp only [Finset.mem_sdiff]
+        constructor
+        · intro hsub x hx
           by_cases hxb : x ∈ sb
-          . exact Finset.mem_union_left sc hxb
-          . simp[hxb]
-            have hx₁ : x ∈ sa \ sb := by
-              simp[hx,hxb]
-            exact h₁ hx₁
-        . intro h₁ x hx
-          simp at hx
-          have hx₁ : x ∈ sa := by
-            simp[hx]
-          have : x ∈ sb ∪ sc := h₁ hx₁
-          simp[hx] at this
-          assumption
-    . rename_i sb
-      by_cases h' : sa ⊆ sb <;> simp[h']
+          · exact Or.inl hxb
+          · exact Or.inr (hsub ⟨hx, hxb⟩)
+        · intro hsub x hx
+          exact (hsub hx.1).resolve_left hx.2
+    · rename_i sa sb
+      split_ifs with h <;> simp_all [(· ≤ ·)]
 
 
 /-- Which[X] is not absorptive as long as there is at least one variable -/

@@ -65,8 +65,6 @@ lemma Query.rewriting_valid_prod0 [Mul K] {n₁ n₂ n: ℕ}
         (Multiset.product (ar₁) (ar₂)))).cast (by simp[hn]) := by
         intro ar₁ ar₂
         subst n
-        rw[AnnotatedRelation.cast_toComposite]
-        congr
         rfl
 
 lemma cast_apply
@@ -228,7 +226,7 @@ private lemma proj_cast_append {T : Type} [ValueType T] {n : ℕ}
     (h : (n + 1) + n = 2 * n + 1) :
     (fun (k : Fin (n + 1)) => (Tuple.cast h (Fin.append s d)) (Fin.castLE (by omega) k)) = s := by
   funext k
-  rw [tuple_cast_index]
+  refine (tuple_cast_index h (Fin.append s d) (Fin.castLE (by omega) k)).trans ?_
   show Fin.append s d ⟨(Fin.castLE _ k).val, _⟩ = s k
   simp only [Fin.append, Fin.addCases, Fin.castLE]
   have hlt : k.val < n + 1 := k.isLt
@@ -246,12 +244,26 @@ private lemma diffKeyMap_toComposite {T K : Type} [ValueType T] [Zero K] {n : �
     Multiset.map diffKeyProj r.toComposite =
       Multiset.map (keyEmbed (T := T) (K := K)) (r.map Prod.fst) := by
   unfold AnnotatedRelation.toComposite
-  rw [Multiset.map_map, Multiset.map_map]
+  erw [Multiset.map_map, Multiset.map_map]
   show Multiset.map (diffKeyProj ∘ fun p => p.toComposite) r =
       Multiset.map ((keyEmbed (T := T) (K := K)) ∘ Prod.fst) r
   refine Multiset.map_congr rfl ?_
   intro ta hta
   simpa [Function.comp] using diffKeyProj_toComposite (T := T) (K := K) ta
+
+private lemma filter_map_section {α β : Type} [DecidableEq α]
+    (key : β → α) (f : α → β) (hf : ∀ x, key (f x) = x)
+    (s : Multiset α) (hs : s.Nodup) (u : α)
+    [DecidablePred (fun x => key x = u)] :
+    (s.map f).filter (fun x => key x = u) = if u ∈ s then {f u} else 0 := by
+  classical
+  rw [Multiset.filter_map]
+  have hfilter : s.filter ((fun x => key x = u) ∘ f) = s.filter (· = u) := by
+    apply Multiset.filter_congr
+    intro x hx
+    simp only [Function.comp_apply, hf]
+  rw [hfilter, filter_eq_of_nodup hs u]
+  split <;> simp
 
 private lemma groupedDedup_filter_key {T K : Type} [ValueType T] [SemiringWithMonus K]
     [DecidableEq K] [HasAltLinearOrder K] {n : ℕ}
@@ -260,21 +272,13 @@ private lemma groupedDedup_filter_key {T K : Type} [ValueType T] [SemiringWithMo
       if hu : u ∈ r.map Prod.fst then
         {(u, ((r.filter (fun t => t.1 = u)).map Prod.snd).sum)}
       else 0 := by
-  unfold groupedDedup
-  rw [Multiset.filter_map]
-  rw [show
-      Multiset.filter
-        (((fun gb : AnnotatedTuple T K n => gb.1 = u) ∘
-          fun u' => (u', ((r.filter (fun t => t.1 = u')).map Prod.snd).sum)))
-        (Multiset.dedup (Multiset.map Prod.fst r)) =
-      Multiset.filter (fun x : Tuple T n => x = u) (Multiset.dedup (Multiset.map Prod.fst r)) by
-        apply Multiset.filter_congr
-        intro x hx
-        simp]
-  rw [filter_eq_of_nodup (Multiset.nodup_dedup (Multiset.map Prod.fst r)) u]
-  by_cases hu : u ∈ r.map Prod.fst
-  · simp only [Multiset.mem_dedup, hu, if_true, Multiset.map_singleton, dif_pos]; rfl
-  · simp only [Multiset.mem_dedup, hu, if_false, Multiset.map_zero, dif_neg, not_false_iff]
+  have h := filter_map_section
+    (fun x : AnnotatedTuple T K n => x.1)
+    (fun u' : Tuple T n => (u', ((r.filter (fun t => t.1 = u')).map Prod.snd).sum))
+    (fun _ => rfl) (r.map Prod.fst).dedup (Multiset.nodup_dedup _) u
+  simp only [groupedDedup, Multiset.mem_dedup, dite_eq_ite] at h ⊢
+  convert h using 1
+  by_cases hu : u ∈ r.map Prod.fst <;> simp only [hu, if_true, if_false] <;> rfl
 
 lemma multiset_filter_irrel {α : Type _} {p : α → Prop}
     (dp₁ dp₂ : DecidablePred p) (s : Multiset α) :
@@ -337,7 +341,10 @@ lemma dedup_rewriting_irrel
   refine Multiset.map_congr rfl ?_
   intro x hx
   congr 1
-  rw [multiset_filter_irrel (dp₁ x) (dp₂ x)]
+  funext i
+  exact congrArg (fun filtered => AggFunc.sum.eval
+    (Multiset.map (fun t => (#(Fin.last n)).eval t) filtered))
+    (multiset_filter_irrel (dp₁ x) (dp₂ x) r)
 
 lemma Query.rewriting_valid_prod1 {n₁ n:ℕ} [ValueType (T⊕K)]
   (hn: n₁+1+(n₂+1)=n+2)
@@ -346,8 +353,8 @@ lemma Query.rewriting_valid_prod1 {n₁ n:ℕ} [ValueType (T⊕K)]
   (r.cast hn).map f = r.map (λ t ↦ f (t.cast hn))
     := by
   intro r
-  rw [(Relation.cast_eq r (r.cast hn) hn).mp rfl, Multiset.map_map]
-  rfl
+  exact (congrArg (Multiset.map f) ((Relation.cast_eq r (r.cast hn) hn).mp rfl)).trans
+    (Multiset.map_map f (fun t => Tuple.cast hn t) r)
 
 lemma Query.rewriting_append_left
   (t₁: Tuple T n₁)
@@ -462,8 +469,7 @@ private lemma diffJoin2Prop_cast_append_iff {T K : Type} [ValueType (T ⊕ K)] {
       exact hlem
     rw [hleft, hright] at hk
     simpa [diffKeyProj] using hk.symm
-  · intro hsd
-    intro k
+  · intro hsd k
     have hk := congrFun hsd k
     have hkleft : (k.castLE (by omega) : Fin (2 * n + 2)) < n + 1 := by
       show k.1 < n + 1
@@ -500,7 +506,7 @@ private lemma diffJoin2Prop_append_grouped_iff {T K : Type} [ValueType T] [Semir
       (s := AnnotatedTuple.toComposite (u, α))
       (d := gb.toComposite)
       (h := hcast)]
-  rw [diffKeyProj_toComposite, diffKeyProj_toComposite]
+  rw [diffKeyProj_toComposite gb, diffKeyProj_toComposite (u, α)]
   constructor
   · intro hkey
     exact keyEmbed_injective (T := T) (K := K) hkey
@@ -518,7 +524,10 @@ private lemma diffProj2_append_grouped {T K : Type} [ValueType T] [SemiringWithM
   let hcast : (n + 1) + (n + 1) = 2 * n + 2 := by omega
   funext k
   by_cases hk : ↑k < n
-  · simp [diffProj2, hk, tuple_cast_index, AnnotatedTuple.toComposite, Fin.append, Fin.addCases]
+  · dsimp only [diffProj2]
+    rw [dif_pos hk]
+    refine (tuple_cast_index hcast _ _).trans ?_
+    simp [AnnotatedTuple.toComposite, Fin.append, Fin.addCases, hk]
   · have hkLast : k = Fin.last n := by
       apply Fin.eq_of_val_eq
       exact Nat.eq_of_lt_succ_of_not_lt k.2 hk
@@ -530,7 +539,7 @@ private lemma diffProj2_append_grouped {T K : Type} [ValueType T] [SemiringWithM
         Tuple.cast hcast
             (Fin.append (AnnotatedTuple.toComposite (u, α)) (AnnotatedTuple.toComposite (u, β)))
             (Fin.ofNat (2 * n + 2) n) = Sum.inr α := by
-      rw [tuple_cast_index]
+      erw [tuple_cast_index]
       simp [Fin.ofNat, hmod, AnnotatedTuple.toComposite, Fin.append, Fin.addCases]
     have hrightAnn :
         Tuple.cast hcast
@@ -538,7 +547,7 @@ private lemma diffProj2_append_grouped {T K : Type} [ValueType T] [SemiringWithM
             (Fin.last (2 * n + 1)) = Sum.inr β := by
       have hnot1 : ¬ ((2 * n : ℕ) < n) := by omega
       have hnot2 : ¬ (((2 * n - n : ℕ)) < n) := by omega
-      rw [tuple_cast_index]
+      erw [tuple_cast_index]
       simp [AnnotatedTuple.toComposite, Fin.append, Fin.addCases, Fin.last, hnot1, hnot2]
     calc
       diffProj2
@@ -572,7 +581,7 @@ private lemma diff_present_singleton {T K : Type} [ValueType T] [SemiringWithMon
   classical
   unfold AnnotatedRelation.toComposite
   let hcast : (n + 1) + (n + 1) = 2 * n + 2 := by omega
-  rw [relation_cast_map (h := hcast)
+  erw [relation_cast_map (h := hcast)
       (f := Fin.append (AnnotatedTuple.toComposite (u, α)))]
   set g : Multiset (AnnotatedTuple T K n) := groupedDedup r with hg
   -- Fuse the maps and push the filter inward (erw bridges the differing `DecidablePred` instance).
@@ -604,7 +613,7 @@ private lemma diff_present_singleton {T K : Type} [ValueType T] [SemiringWithMon
               Tuple.cast hcast (Fin.append (AnnotatedTuple.toComposite (u, α)) x)) ∘
             fun p : AnnotatedTuple T K n => p.toComposite)
           ((u, ((r.filter (fun t => t.1 = u)).map Prod.snd).sum) ::ₘ 0) = _
-    rw [Multiset.map_cons, Multiset.map_zero]
+    erw [Multiset.map_cons, Multiset.map_zero]
     have hβ := diffProj2_append_grouped (u := u) (α := α)
         (β := ((r.filter (fun t => t.1 = u)).map Prod.snd).sum)
     simp only [Function.comp, AnnotatedTuple.toComposite] at hβ ⊢
@@ -632,7 +641,7 @@ private lemma diff_present_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus 
               (Relation.cast _
                 (AnnotatedRelation.toComposite (0 : AnnotatedRelation T K n) *
                   (groupedDedup r₂).toComposite)))
-      rw [Multiset.filter_zero, Multiset.map_zero]
+      erw [Multiset.filter_zero, Multiset.map_zero]
       show (0 : Relation (T ⊕ K) (n + 1)) = _
       rw [show AnnotatedRelation.toComposite (0 : AnnotatedRelation T K n)
             = (0 : Relation (T ⊕ K) (n + 1)) from Multiset.map_zero _,
@@ -659,8 +668,8 @@ private lemma diff_present_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus 
           (relation_mul_cons (s := AnnotatedTuple.toComposite (u, α))
             (S := AnnotatedRelation.toComposite r₁)
             (D := AnnotatedRelation.toComposite (groupedDedup r₂)))
-      simp only [AnnotatedRelation.toComposite, Multiset.filter_cons, Multiset.map_cons]
-      rw [Multiset.map_map, Multiset.map_add]
+      simp only [AnnotatedRelation.toComposite]
+      erw [Multiset.map_map, Multiset.filter_cons, Multiset.map_add, Multiset.map_cons]
       change
         Multiset.map
             (fun x ↦
@@ -709,8 +718,8 @@ private lemma diff_present_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus 
                     (Multiset.map (fun p ↦ Fin.append p.1 p.2)
                       (Multiset.product (AnnotatedRelation.toComposite r₁)
                         (groupedDedup r₂).toComposite)))) := by
-          simp only [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul, Multiset.map_map] at ih ⊢
-          exact ih
+          simp only [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul] at ih ⊢
+          exact (Multiset.map_map _ _ _).symm.trans ih
         have hhead :
             (if h : u ∈ Multiset.map Prod.fst r₂ then
                 {AnnotatedTuple.toComposite
@@ -739,8 +748,8 @@ private lemma diff_present_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus 
                     (Multiset.map (fun p ↦ Fin.append p.1 p.2)
                       (Multiset.product (AnnotatedRelation.toComposite r₁)
                         (groupedDedup r₂).toComposite)))) := by
-          simp only [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul, Multiset.map_map] at ih ⊢
-          exact ih
+          simp only [AnnotatedRelation.toComposite, Relation.cast, HMul.hMul] at ih ⊢
+          exact (Multiset.map_map _ _ _).symm.trans ih
         have hhead :
             (if h : u ∈ Multiset.map Prod.fst r₂ then
                 {AnnotatedTuple.toComposite
@@ -951,8 +960,8 @@ private lemma diff_absent_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus K
             (Multiset.filter diffJoin1Prop
               (Relation.cast hcast (Multiset.map (Fin.append t) s))) =
             if diffKeyProj t ∈ s then {t} else 0 := by
-        rw [relation_cast_map (h := hcast) (f := Fin.append t)]
-        rw [Multiset.filter_map, Multiset.map_map]
+        erw [relation_cast_map (h := hcast) (f := Fin.append t)]
+        erw [Multiset.filter_map, Multiset.map_map]
         have hpred :
             Multiset.filter
                 (diffJoin1Prop ∘ fun x : Tuple (T ⊕ K) n => Tuple.cast hcast (Fin.append t x))
@@ -963,19 +972,19 @@ private lemma diff_absent_ra_aux {T K : Type} [ValueType T] [SemiringWithMonus K
           simpa [Function.comp] using
             (diffJoin1Prop_cast_append_iff (s := t) (d := d) (h := hcast))
         have hmapEq :
-            Multiset.map (diffProj1 ∘ fun x => Tuple.cast hcast (Fin.append t x))
-              (Multiset.filter (diffJoin1Prop ∘ fun x => Tuple.cast hcast (Fin.append t x)) s) =
-            Multiset.map (diffProj1 ∘ fun x => Tuple.cast hcast (Fin.append t x))
+            Multiset.map (diffProj1 ∘ fun x : Tuple (T ⊕ K) n => Tuple.cast hcast (Fin.append t x))
+              (Multiset.filter (diffJoin1Prop ∘ fun x : Tuple (T ⊕ K) n => Tuple.cast hcast (Fin.append t x)) s) =
+            Multiset.map (diffProj1 ∘ fun x : Tuple (T ⊕ K) n => Tuple.cast hcast (Fin.append t x))
               (Multiset.filter (fun x : Tuple (T ⊕ K) n => x = diffKeyProj t) s) := by
-          exact congrArg (Multiset.map (diffProj1 ∘ fun x => Tuple.cast hcast (Fin.append t x))) hpred
-        rw [hmapEq]
+          exact congrArg (Multiset.map (diffProj1 ∘ fun x : Tuple (T ⊕ K) n => Tuple.cast hcast (Fin.append t x))) hpred
+        refine hmapEq.trans ?_
         erw [filter_eq_of_nodup hs (diffKeyProj t)]
         by_cases hmem : diffKeyProj t ∈ s
         · simp only [if_pos hmem]
           show
-            Multiset.map (diffProj1 ∘ fun x => Tuple.cast hcast (Fin.append t x))
+            Multiset.map (diffProj1 ∘ fun x : Tuple (T ⊕ K) n => Tuple.cast hcast (Fin.append t x))
                 (diffKeyProj t ::ₘ 0) = {t}
-          rw [Multiset.map_cons, Multiset.map_zero]
+          erw [Multiset.map_cons, Multiset.map_zero]
           have hproj :
               diffProj1 (Tuple.cast hcast (Fin.append t (diffKeyProj t))) = t := by
             exact proj_cast_append (s := t) (d := diffKeyProj t) (h := hcast)
@@ -1115,27 +1124,11 @@ private lemma diff_present_branch_surface {T K : Type} [ValueType T] [SemiringWi
           (fun t t' => DBFilter.And t t') DBFilter.True).eval
         (Relation.cast (by omega) (r₁.toComposite * (groupedDedup r₂).toComposite))) := by
   rw [diff_present_lookup_to_sum (r₁ := r₁) (r₂ := r₂)]
-  calc
-    AnnotatedRelation.toComposite
-      ((r₁.filter (fun ta => ta.1 ∈ Multiset.map Prod.fst r₂)).map
-        (fun x => (x.1, x.2 - ((r₂.filter (fun t => t.1 = x.1)).map Prod.snd).sum))) =
-      Multiset.map diffProj2
-        (Multiset.filter diffJoin2Prop
-          (Relation.cast (by omega) (r₁.toComposite * (groupedDedup r₂).toComposite))) := by
-        exact diff_present_ra_aux (r₁ := r₁) (r₂ := r₂)
-    _ =
-      Multiset.map diffProj2
-        (Multiset.filter
-          (((List.range n).map
-            (fun k =>
-              @DBFilter.BT (T ⊕ K) (2 * n + 2)
-                (#(Fin.ofNat _ k) == #(Fin.ofNat _ (k + n + 1))))).foldr
-            (fun t t' => DBFilter.And t t') DBFilter.True).eval
-          (Relation.cast (by omega) (r₁.toComposite * (groupedDedup r₂).toComposite))) := by
-        congr 1
-        exact
-          (diffJoinCond2_filter_eq
-            (s := Relation.cast (by omega) (r₁.toComposite * (groupedDedup r₂).toComposite))).symm
+  exact (diff_present_ra_aux (r₁ := r₁) (r₂ := r₂)).trans
+    (congrArg (Multiset.map diffProj2)
+      (diffJoinCond2_filter_eq
+        (s := Relation.cast (by omega)
+          (r₁.toComposite * (groupedDedup r₂).toComposite))).symm)
 
 theorem Query.rewriting_valid
   [ValueType T] [SemiringWithMonus K] [DecidableEq K] [HasAltLinearOrder K]
@@ -1151,6 +1144,7 @@ theorem Query.rewriting_valid
       rw[AnnotatedDatabase.find_toComposite_none] at ha
       rw[ha]
       simp[AnnotatedRelation.toComposite]
+      rfl
     | some rn =>
       rw[AnnotatedDatabase.find_toComposite_some] at ha
       rw[ha]
@@ -1159,10 +1153,11 @@ theorem Query.rewriting_valid
     simp
     rw[← ih (noAggProj hq rfl)]
     unfold AnnotatedRelation.toComposite
-    simp
-    apply congrFun
-    apply congrArg
-    funext t k
+    erw [Multiset.map_map, Multiset.map_map]
+    refine Multiset.map_congr rfl ?_
+    intro t ht
+    funext k
+    dsimp only [Function.comp]
     by_cases hkn' : k=Fin.last n'
     . simp[hkn']
       simp[Term.eval]
@@ -1174,9 +1169,8 @@ theorem Query.rewriting_valid
       rw[happ n', happ m]
       unfold AnnotatedTuple.toComposite
       rw[Fin.append_right, Fin.append_right]
-    . simp at hkn'
-      have hlt := Fin.val_lt_last hkn'
-      simp[hlt]
+    . have hlt := Fin.val_lt_last hkn'
+      erw [dif_pos hlt]
       have hcastk : k = (Fin.castAdd 1 (k.castLT hlt): Fin (n'+1)) := by
         apply Fin.eq_of_val_eq
         simp
@@ -1190,7 +1184,7 @@ theorem Query.rewriting_valid
     simp
     rw[← ih (noAggSel hq rfl)]
     unfold AnnotatedRelation.toComposite
-    rw[Multiset.filter_map]
+    erw[Multiset.filter_map]
     apply congrArg
     apply congrFun
     simp[Function.comp_def]
@@ -1211,18 +1205,19 @@ theorem Query.rewriting_valid
     rw[ih₁ (noAggProd hq rfl).left]
     rw[ih₂ (noAggProd hq rfl).right]
     simp
-    rw[eq_comm]
-    rw[Relation.cast_eq]
+    symm
+    apply (Relation.cast_eq _ _ _).mpr
     erw[Multiset.map_map]
     conv_lhs =>
       unfold evaluate
       simp[(·*·)]
       skip
-    rw[rewriting_valid_prod1 (rewriting_valid_prod_heqn hn)]
-    simp
-    congr
-    ext p k
-    rw[Tuple.cast_get]
+    erw[rewriting_valid_prod1 (rewriting_valid_prod_heqn hn), Multiset.map_map]
+    refine Multiset.map_congr rfl ?_
+    intro p hp
+    funext k
+    dsimp only [Function.comp]
+    erw[Tuple.cast_get]
     subst hn
     by_cases hlt₁: ↑k < n₁
     . simp[hlt₁]
@@ -1233,7 +1228,7 @@ theorem Query.rewriting_valid
       erw[rewriting_append_left (hk := by simpa using hksucc)]
       apply congrArg
       refine Fin.eq_of_val_eq ?_
-      simp [Fin.coe_castLT, Fin.coe_castLE]
+      simp [Fin.val_castLT, Fin.val_castLE]
     . by_cases hlt: ↑k < n₁+n₂
       . simp[hlt₁,hlt]
         simp only[Term.eval]
@@ -1273,7 +1268,11 @@ theorem Query.rewriting_valid
     unfold evaluateAnnotated evaluate rewriting
     simp
     rw [groupByKey_toComposite_eq_rewritingDedup (r := q.evaluateAnnotated (noAggDedup hq rfl) d)]
-    simp [Query.evaluate, Database.find, Database.find.f, ih (noAggDedup hq rfl)]
+    refine (Query.evaluate.eq_8 _ _ _ _ _ _ _ _).trans ?_
+    simp only [ih (noAggDedup hq rfl)]
+    repeat' first | erw [Query.evaluate.eq_1] | erw [Query.evaluate.eq_2] | erw [Query.evaluate.eq_6]
+    simp only [Database.find, Database.find.f]
+    simp only [Matrix.cons_val_fin_one]
     exact
       dedup_rewriting_irrel
         ((q.rewriting (noAggDedup hq rfl)).evaluate d.toComposite)
@@ -1305,12 +1304,25 @@ theorem Query.rewriting_valid
       -- r₁.toComposite = Part1-q'₁.evaluate and r₂.toComposite = Part2-q'₂.evaluate
       congr 1
       · -- Part 1: toComposite of absent-key filter = Part1.evaluate
-        simp only [Query.evaluate, ← hih₁, ← hih₂, Term.eval]
+        repeat' first | erw [Query.evaluate.eq_2] | erw [Query.evaluate.eq_3] | erw [Query.evaluate.eq_4] | erw [Query.evaluate.eq_6] | erw [Query.evaluate.eq_7] | erw [Query.evaluate.eq_8]
+        simp only [← hih₁, ← hih₂, Term.eval]
         rw [AnnotatedRelation.toComposite_filter]
         exact diff_absent_branch_surface (r₁ := r₁) (r₂ := r₂)
       · -- Part 2: toComposite of present-key monus = Part2.evaluate
-        simp only [Query.evaluate, ← hih₁, ← hih₂, Term.eval]
+        repeat' first | erw [Query.evaluate.eq_2] | erw [Query.evaluate.eq_3] | erw [Query.evaluate.eq_4] | erw [Query.evaluate.eq_6] | erw [Query.evaluate.eq_7] | erw [Query.evaluate.eq_8]
+        simp only [← hih₁, ← hih₂, Term.eval]
         have hpresent := diff_present_branch_surface (r₁ := r₁) (r₂ := r₂)
-        simpa [r₁, r₂, groupedDedup_toComposite_eq_rewritingQuery, Query.evaluate,
-          Database.find, Database.find.f, Term.eval, diffProj2_eq_expanded] using hpresent
+        simp only [groupedDedup_toComposite_eq_rewritingQuery] at hpresent
+        repeat' first | erw [Query.evaluate.eq_8] at hpresent | erw [Query.evaluate.eq_6] at hpresent | erw [Query.evaluate.eq_2] at hpresent | erw [Query.evaluate.eq_1] at hpresent
+        simp only [r₁, r₂, Database.find, Database.find.f, Term.eval,
+          Matrix.cons_val_fin_one, diffProj2_eq_expanded, and_self, ↓reduceDIte,
+          eq_mp_eq_cast, cast_eq] at hpresent
+        refine hpresent.trans ?_
+        congr 5
+        funext t
+        congr 1
+        funext k
+        have hk : k = 0 := Subsingleton.elim _ _
+        subst k
+        rfl
   | Agg _ _ _ _ => simp[noAgg] at hq

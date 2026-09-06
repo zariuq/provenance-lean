@@ -46,26 +46,11 @@ theorem Term.castToAnnotatedTuple_eval [HasAltLinearOrder K] [SemiringWithMonus 
   t.castToAnnotatedTuple.eval (Fin.append (λ k ↦ Sum.inl (tuple k)) ![Sum.inr α]) = Sum.inl (t.eval tuple) := by
   intro α
   induction t with
-  | const c =>
-    unfold castToAnnotatedTuple eval
-    simp
-  | index k =>
-    unfold castToAnnotatedTuple eval
-    have hk : k.castLT (lt_trans k.isLt (lt_add_one n)) = Fin.castAdd 1 k := rfl
-    rw[hk]
-    rw[Fin.append_left]
-  | add t₁ t₂ ih₁ ih₂ =>
-    unfold castToAnnotatedTuple eval
-    rw[ih₁, ih₂]
-    simp[(·+·),Add.add]
-  | sub t₁ t₂ ih₁ ih₂ =>
-    unfold castToAnnotatedTuple eval
-    rw[ih₁, ih₂]
-    simp[(·-·),Sub.sub]
-  | mul t₁ t₂ ih₁ ih₂ =>
-    unfold castToAnnotatedTuple eval
-    rw[ih₁, ih₂]
-    simp[(·*·),Mul.mul]
+  | const c => rfl
+  | index k => exact Fin.append_left _ _ k
+  | add t₁ t₂ ih₁ ih₂ => exact congrArg₂ (fun a b : T ⊕ K => a + b) ih₁ ih₂
+  | sub t₁ t₂ ih₁ ih₂ => exact congrArg₂ (fun a b : T ⊕ K => a - b) ih₁ ih₂
+  | mul t₁ t₂ ih₁ ih₂ => exact congrArg₂ (fun a b : T ⊕ K => a * b) ih₁ ih₂
 
 instance : Coe T (Term T n) where
   coe a:= Term.const a

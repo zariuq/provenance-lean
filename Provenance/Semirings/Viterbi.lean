@@ -145,7 +145,6 @@ instance : SemiringWithMonus Viterbi where
     -- unfold the definition of `sub` and split on `a ≤ b`
     simp [(· - ·), Sub.sub]
     split <;> simp_all
-    exact (zero_le' : (0 : NNReal) ≤ (c : NNReal))
 
 theorem absorptive : absorptive Viterbi := by
   intro a

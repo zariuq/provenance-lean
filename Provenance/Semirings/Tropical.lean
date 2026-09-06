@@ -178,7 +178,7 @@ theorem Tropical.mul_sub_left_distributive
               rcases this with ⟨z, hz⟩
               simp[hz]
               rw[WithTop.lt_def]
-              simp
+              right
               use x+y, x+z
               constructor
               . apply add_lt_add_right _

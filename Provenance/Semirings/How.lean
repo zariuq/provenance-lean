@@ -13,16 +13,16 @@ instance : LE (MvPolynomial X ℕ) where
 
 instance : Sub (MvPolynomial X ℕ) where
   sub a b :=
-    let aDF := a.toDFinsupp
-    let bDF := b.toDFinsupp
-    let rDF := DFinsupp.zipWith (λ m x y ↦ x - y) (by simp) aDF bDF
-    rDF.toFinsupp
+    let aDF := (AddMonoidAlgebra.coeff a).toDFinsupp
+    let bDF := (AddMonoidAlgebra.coeff b).toDFinsupp
+    let difference := DFinsupp.zipWith (fun _ x y => x - y) (by simp) aDF bDF
+    AddMonoidAlgebra.ofCoeff difference.toFinsupp
 
 
 theorem coeff_sub (p q : MvPolynomial X ℕ) (n : X →₀ ℕ) :
   (p-q).coeff n = p.coeff n - q.coeff n := by
     simp only[HSub.hSub, Sub.sub]
-    simp [MvPolynomial.coeff, DFinsupp.toFinsupp, DFinsupp.zipWith]
+    simp [MvPolynomial.coeff, AddMonoidAlgebra.coeff_ofCoeff, DFinsupp.toFinsupp, DFinsupp.zipWith]
 
 
 instance : PartialOrder (MvPolynomial X ℕ) where
@@ -51,9 +51,11 @@ instance : IsOrderedAddMonoid (MvPolynomial X ℕ) where
 instance : CanonicallyOrderedAdd (MvPolynomial X ℕ) where
   exists_add_of_le := by
     intro a b hab
-    use Finsupp.zipWith (· - ·) (by simp) b a
+    use b - a
+
     ext m
-    exact (Nat.sub_eq_iff_eq_add' (hab m)).mp rfl
+    simp only [MvPolynomial.coeff_add, coeff_sub]
+    exact (Nat.add_sub_of_le (hab m)).symm
 
   le_self_add := by
     intro a b m
@@ -72,9 +74,9 @@ noncomputable instance : SemiringWithMonus (MvPolynomial X ℕ) where
     intro a b c
     apply Iff.intro
     . intro h m
-      exact Nat.sub_le_iff_le_add'.mp (h m)
+      simpa only [MvPolynomial.coeff_add] using Nat.sub_le_iff_le_add'.mp (by simpa only [coeff_sub] using h m)
     . intro h m
-      exact Nat.sub_le_iff_le_add'.mpr (h m)
+      simpa only [coeff_sub] using Nat.sub_le_iff_le_add'.mpr (by simpa only [MvPolynomial.coeff_add] using h m)
 
 theorem How.not_idempotent : ¬(idempotent (MvPolynomial X ℕ)) := by
   simp
